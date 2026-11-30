@@ -1,6 +1,7 @@
 """Customs Document Validation: upload PDFs, process them (AIDB pipeline + extractor agent), see the
 validator's findings and ask the validator agent."""
 import base64
+import json
 import os
 import re
 import shutil
@@ -13,6 +14,8 @@ import pandas as pd
 from flask import Blueprint, request, send_from_directory
 
 from .common import api, db_error, execute, query, records, relation_exists, reply, start_job, table
+from .validation_sql import (EXTRACTOR_NAME, GROUP_TITLES, MODEL_NAME, OBJECT_NAMES, PIPELINE_NAME, STEP_BY_KEY, STEPS,
+                             STORAGE_NAME, TOOL_NAMES, VALIDATOR_NAME, VOLUME_NAME)
 
 bp = Blueprint("validation", __name__, url_prefix="/api/validation")
 
@@ -169,8 +172,7 @@ def delete():
 def process_job(job, redo):
     t0 = time.time()
     failed = []
-    job.say("Step 1 of 2: parsing the PDFs with the AI pipeline (aidb reports no progress for this step, "
-            "so only elapsed time is shown)")
+    job.say("Step 1 of 2: parsing the PDFs with the AI pipeline")
     with ThreadPoolExecutor(max_workers=1) as ex:
         fut = ex.submit(run_pipeline)
         while not fut.done():
@@ -256,6 +258,150 @@ def ask():
     except Exception as e:  # noqa: BLE001
         answer = f"Could not reach the agent: {db_error(e)}"
     return reply({"ok": True, "answer": answer})
+
+
+# ---------------------------------------------------------------- setup (the notebook's SQL, validation_sql.py)
+def names_present(sql, names):
+    """Which of `names` the status query finds; empty if the query cannot run (an extension or table is missing)."""
+    try:
+        return set(query(sql, {"n": names}).iloc[:, 0])
+    except Exception:  # noqa: BLE001
+        return set()
+
+
+def objects_present():
+    found = set()
+    for name in OBJECT_NAMES:
+        try:
+            if name == "customs_val":  # the cleaning function
+                ok = query("SELECT to_regprocedure('customs_val(jsonb,text)') IS NOT NULL AS ok").iloc[0]["ok"]
+            else:
+                ok = relation_exists(name)
+        except Exception:  # noqa: BLE001
+            ok = False
+        if ok:
+            found.add(name)
+    return found
+
+
+def present_now():
+    return {
+        "model": names_present("SELECT name FROM aidb.models WHERE name = ANY(:n)", [MODEL_NAME]),
+        "storage": (names_present("SELECT name FROM pgfs.list_storage_locations() WHERE name = ANY(:n)", [STORAGE_NAME])
+                    | names_present("SELECT volume FROM aidb.volumes WHERE schema = 'public' AND volume = ANY(:n)",
+                                    [VOLUME_NAME])),
+        "pipeline": names_present("SELECT name FROM aidb.pipelines WHERE name = ANY(:n)", [PIPELINE_NAME]),
+        "objects": objects_present(),
+        "tools": names_present("SELECT name FROM aidb.tools WHERE name = ANY(:n)", TOOL_NAMES),
+        "agents": names_present("SELECT name FROM aidb.agents WHERE name = ANY(:n)", [EXTRACTOR_NAME, VALIDATOR_NAME]),
+    }
+
+
+def step_done(step, have):
+    return all(n in have[step["group"]] for n in step["names"])
+
+
+def storage_location():
+    """file://<folder>/ for the PGFS storage location: /tmp/pgfs when PGFS may use it, else the first allowed folder."""
+    allowed = query("SELECT current_setting('pgfs.allowed_local_fs_paths') AS p").iloc[0]["p"].split(":")
+    path = "/tmp/pgfs" if "/tmp/pgfs" in allowed else allowed[0]
+    return f"file://{path.rstrip('/')}/"
+
+
+STEP_ERRORS = {}  # step key -> the error of its last run, until it runs again without one
+
+
+def run_step_sql(step, api_key=None):
+    """Run a step. A failed step is remembered as failed (the objects of an earlier run may still exist, so the
+    status check alone would show it as done)."""
+    try:
+        run_step_statements(step, api_key)
+    except Exception as e:  # noqa: BLE001
+        STEP_ERRORS[step["key"]] = error_text(e, api_key)
+        raise
+    STEP_ERRORS.pop(step["key"], None)
+
+
+def run_step_statements(step, api_key=None):
+    if step["key"] == "model":
+        execute(step["sql"], {"creds": json.dumps({"api_key": api_key})})
+    elif step["key"] == "storage":
+        execute(step["sql"], {"storage_location": storage_location()})
+    else:
+        execute(step["sql"])
+
+
+def error_text(e, secret):
+    """Only the database's own message (never the SQL parameters), with the API key masked."""
+    message = db_error(e)
+    return message.replace(secret, "****") if secret else message
+
+
+@bp.get("/setup/state")
+def setup_state():
+    try:
+        query("SELECT 1")
+        conn_ok, conn_error = True, None
+    except Exception as e:  # noqa: BLE001
+        conn_ok, conn_error = False, db_error(e)
+    have = present_now() if conn_ok else {g: set() for g, _ in GROUP_TITLES}
+    steps = []
+    for n, s in enumerate(STEPS, start=1):
+        failed = STEP_ERRORS.get(s["key"])
+        steps.append({"n": n, "key": s["key"], "title": s["title"], "failed": failed,
+                      "done": step_done(s, have) and not failed,
+                      "missing": [STEP_BY_KEY[k]["title"] for k in s["needs"] if not step_done(STEP_BY_KEY[k], have)],
+                      "sql": s["sql"].strip()})
+    groups = []
+    for group, title in GROUP_TITLES:
+        names = [n for s in STEPS for n in s["names"] if s["group"] == group]
+        groups.append({"title": title, "got": sum(n in have[group] for n in names), "total": len(names),
+                       "chips": [{"name": n, "ok": n in have[group]} for n in names]})
+    done = sum(s["done"] for s in steps)
+    return reply({"ok": True, "conn_ok": conn_ok, "conn_error": conn_error, "steps": steps, "groups": groups,
+                  "done": done, "total": len(STEPS), "setup_complete": conn_ok and done == len(STEPS)})
+
+
+@bp.post("/setup/step")
+def setup_step():
+    b = request.get_json()
+    step, key = STEP_BY_KEY[b["key"]], (b.get("api_key") or "").strip() or None
+    if step["key"] == "model" and not key:
+        return reply({"ok": False, "error": "Enter your Claude API key first."})
+    try:
+        run_step_sql(step, key)
+    except Exception as e:  # noqa: BLE001
+        return reply({"ok": False, "error": f"Failed: {error_text(e, key)}"})
+    return reply({"ok": True, "message": f"Step {STEPS.index(step) + 1} done: {step['title']}."})
+
+
+def setup_all_job(job, api_key):
+    """Run every step in order. Each step deletes and recreates what it created before, then checks that the
+    objects exist. Processing the PDFs is not part of it (Process documents on the Upload tab)."""
+    ok = True
+    for n, step in enumerate(STEPS, start=1):
+        job.progress = (n - 1) / len(STEPS)
+        job.say(f"Step {n} of {len(STEPS)}: {step['title']}…")
+        started = time.perf_counter()
+        try:
+            run_step_sql(step, api_key)
+        except Exception as e:  # noqa: BLE001
+            job.say(f"❌ Step {n}: {step['title']}: {error_text(e, api_key)}")
+            return {"ok": False, "message": f"Stopped at step {n}."}
+        found = step_done(step, present_now())
+        ok = ok and found
+        job.say(f"{'✅' if found else '⚠️'} Step {n}: {step['title']} ({time.perf_counter() - started:.2f}s)"
+                + ("" if found else " ran, but the objects were not found afterwards"))
+    job.progress = 1.0
+    return {"ok": ok, "message": f"Ran all {len(STEPS)} steps. Now upload and process the documents."}
+
+
+@bp.post("/setup/all")
+def setup_all():
+    key = (request.get_json().get("api_key") or "").strip()
+    if not key:
+        return reply({"ok": False, "error": "Enter your Claude API key. Run all recreates the model."})
+    return reply({"ok": True, "job": start_job(setup_all_job, key).id})
 
 
 @bp.get("/pdf/<path:name>")
