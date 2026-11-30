@@ -12,7 +12,13 @@ bp = Blueprint("converse", __name__, url_prefix="/api/converse")
 # model credentials and tables. Override if your aidb version stores agents elsewhere.
 AGENT_LIST_SQL = os.getenv("AGENT_LIST_SQL", "SELECT a.name FROM aidb.agents a "
                                              "JOIN pg_roles r ON r.rolname = a.owner_role "  # skips dropped roles
-                                             "WHERE pg_has_role(current_user, r.oid, 'MEMBER') ORDER BY a.name")
+                                             "WHERE pg_has_role(current_user, r.oid, 'MEMBER') "
+                                             # Agents created with output_type => aidb.output_type(...) return structured
+                                             # fields, not chat replies, so they are not conversational. to_jsonb keeps this
+                                             # working if the column is named differently in your aidb version.
+                                             "AND COALESCE(to_jsonb(a) -> 'output_type', 'null'::jsonb) "
+                                             "IN ('null'::jsonb, '{}'::jsonb, '[]'::jsonb, '\"\"'::jsonb) "
+                                             "ORDER BY a.name")
 
 
 @bp.get("/agents")
