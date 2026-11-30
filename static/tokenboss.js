@@ -103,6 +103,7 @@ AU.mounts.tokenboss=async el=>{
     if(!r.ok)res={error:r.error};else{const j=await AU.job(r.job);res=j.result||{error:j.error||'No result.'};}
     if(TB.review!==R)return;
     R.applying=false;R.result=res;if(live()&&TB.tab==='agents')drawReview();
+    if(!res.error&&live()&&TB.tab==='agents')loadScore();  // the table's Modified column and task counts changed
   }
   const cancelReview=()=>{TB.review=null;drawScore();drawReview();window.scrollTo({top:0,behavior:'smooth'});};
 

@@ -91,21 +91,24 @@ AU.mounts.converse=async el=>{
 };
 
 /* ===================================================================== Customs Document Validation */
-const VA={tab:'upload',sel:new Set(),confirm:null,note:'',chat:[],busy:false,proc:null,log:null,filter:{inv:'All',types:null},ruleType:'All'};
+const VA={tab:'upload',sel:new Set(),confirm:null,note:'',chat:[],busy:false,proc:null,log:null,filter:{inv:'All',types:null},ruleType:'All',
+  setup:null,showSql:new Set(),open:new Set(),flash:{}};
 AU.mounts.validation=async el=>{
   const live=()=>el.isConnected,body=()=>el.querySelector('#vabody');
-  const TABS=[['upload','1 · Upload & process'],['findings','2 · Findings'],['rules','3 · Rules'],['ask','4 · Ask the validator']];
+  const TABS=[['upload','1 · Upload & process'],['findings','2 · Findings'],['rules','3 · Rules'],['ask','4 · Ask the validator'],['setup','Setup']];
   async function shell(){
     el.innerHTML=`<div id="vastatus" class="panel pad" style="margin-bottom:14px">Checking…</div><div id="vatabs">${AU.tabs(TABS,VA.tab)}</div><div id="vabody" style="margin-top:14px"></div>`;
+    await statusBar();if(live())tab();
+  }
+  async function statusBar(){
     const s=await AU.get('/api/validation/status');if(!live())return;
     el.querySelector('#vastatus').innerHTML=`<div style="display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center"><b>System status</b>
       ${(s.checks||[]).map(c=>`<span>${c.ok?'✅':'❌'} ${esc(c.label)}</span>`).join('')}</div>
       ${s.error?AU.err('Cannot reach the database: '+s.error):''}
-      ${(s.checks||[]).some(c=>!c.ok)?AU.msg('info','Run the setup cells of the demo notebook first (model, volume, pipeline, agents, rules, views).'):''}
+      ${(s.checks||[]).some(c=>!c.ok)?AU.msg('info','Open the <b>Setup</b> tab to create the model, volume, pipeline, agents, rules, and views (the same steps as the demo notebook).'):''}
       <div style="color:var(--muted);font-size:12.5px;margin-top:6px">PDF folder: <code>${esc(s.pdf_dir||'')}</code></div>`;
-    tab();
   }
-  const tab=()=>({upload,findings,rules,ask}[VA.tab])();
+  const tab=()=>({upload,findings,rules,ask,setup}[VA.tab])();
   async function upload(){
     const b=body();b.innerHTML='Loading…';
     const d=await AU.get('/api/validation/documents');if(!live())return;
@@ -152,7 +155,10 @@ AU.mounts.validation=async el=>{
     const f=d.findings,m=d.metrics,col=n=>f.columns.includes(n);
     const invoices=['All',...[...new Set(f.rows.map(r=>r.invoice_no).filter(x=>x!=null))].sort()];
     const types=[...new Set(f.rows.map(r=>r.finding_type))].sort();
-    if(!VA.filter.types)VA.filter.types=new Set(types);
+    if(!invoices.includes(VA.filter.inv))VA.filter.inv='All';
+    /* New finding types start selected. The selection must not stay empty from a visit before the documents were processed. */
+    if(!VA.filter.types)VA.filter.types=new Set();if(!VA.filter.known)VA.filter.known=new Set();
+    types.forEach(t=>{if(!VA.filter.known.has(t)){VA.filter.known.add(t);VA.filter.types.add(t);}});
     const view=()=>f.rows.filter(r=>VA.filter.types.has(r.finding_type)&&(VA.filter.inv==='All'||r.invoice_no===VA.filter.inv));
     const link={pdf_url:AU.pdfLink};
     const tbl=()=>AU.dtable({columns:f.columns,rows:view()},link);
@@ -170,6 +176,7 @@ AU.mounts.validation=async el=>{
     const b=body();b.innerHTML='Loading…';
     const d=await AU.get('/api/validation/rules');if(!live())return;
     const types=d.available?['All',...[...new Set(d.rows.map(r=>r.doc_type))].sort()]:[];
+    if(d.available&&!types.includes(VA.ruleType))VA.ruleType='All';
     const rows=()=>d.rows.filter(r=>VA.ruleType==='All'||r.doc_type===VA.ruleType);
     b.innerHTML=`<h2 style="margin-top:0">Required fields by document type</h2><p>Every document of a given type must contain these fields, otherwise a finding is raised.</p>
       ${d.available?`<div class="toolbar"><label>Document type <select id="varule">${types.map(t=>`<option ${t===VA.ruleType?'selected':''}>${esc(t)}</option>`).join('')}</select></label></div>
@@ -186,6 +193,51 @@ AU.mounts.validation=async el=>{
       <form id="vaform" class="cvform"><input id="vaq" placeholder="Ask about a shipment…" autocomplete="off" ${VA.busy?'disabled':''}><button class="btn" ${VA.busy?'disabled':''}>Send</button></form>
       ${VA.chat.length?`<button class="btn alt" data-act="clear" ${VA.busy?'disabled':''}>Clear conversation</button>`:''}`;
     if(!VA.busy)b.querySelector('#vaq').focus();
+  }
+  /* ------------------------------------------------------------ Setup */
+  const $q=x=>el.querySelector(x);
+  async function setup(){
+    const b=body();b.innerHTML='Loading…';
+    const s=await AU.get('/api/validation/setup/state');if(!live()||VA.tab!=='setup')return;
+    VA.setup=s;
+    if(s.ok===false){b.innerHTML=AU.err(s.error);return;}
+    b.innerHTML=`<h2 style="margin-top:0">Setup</h2>
+      <p style="color:var(--muted)">Creates everything the extractor and validator agents need, with the SQL of the demo notebook. Each step can be run again on its own; it replaces what it created before. <b>Run all</b> runs steps 1 to ${s.total} in order. Processing the PDFs is done on the Upload tab.</p>
+      ${s.conn_error?AU.err('Cannot reach the database: '+s.conn_error):''}
+      <form id="vakeyform" class="panel pad" autocomplete="off"><label style="display:grid;gap:4px;max-width:520px;font-size:12px;color:var(--muted)">Claude API key
+        <input id="vakey" type="password" autocomplete="off" style="background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:7px 10px;height:36px;color:var(--fg)"></label>
+        <p style="color:var(--muted);font-size:12.5px;margin:6px 0">Used to create the model (step 1), which Run all recreates. Sent to AIDB as a parameter; it is not displayed or stored by this app.</p>
+        <button class="btn" data-act="runall" type="button">▶ Run all</button> <button class="btn alt" data-act="modelonly" type="button">Create model only</button></form>
+      <div id="vasetall">${VA.flash.all||''}</div>
+      <div style="margin:14px 0"><div class="track" style="height:8px"><div style="height:100%;width:${Math.round(s.done/s.total*100)}%;background:var(--ok);border-radius:3px"></div></div>
+        <div style="color:var(--muted);font-size:13px;margin-top:4px">${s.done} of ${s.total} steps complete</div></div>
+      <div class="cards">${s.groups.map(g=>`<div class="panel pad"><b>${esc(g.title)}</b> <span style="color:var(--muted)">${g.got}/${g.total}</span><div class="chips" style="margin-top:6px">
+        ${g.chips.map(c=>`<span class="chip" style="cursor:default"><span class="dot" style="--c:${c.ok?'var(--ok)':'var(--mute)'}"></span>${esc(c.name)}</span>`).join('')}</div></div>`).join('')}</div>
+      <div style="margin-top:14px">${s.steps.map(st=>{
+        const open=!st.done||st.failed||VA.open.has(st.key)||VA.showSql.has(st.key)||!!VA.flash['s_'+st.key];
+        return `<details data-k="${st.key}" ${open?'open':''} class="panel" style="margin-bottom:8px"><summary style="padding:10px 14px;cursor:pointer">${st.failed?'❌':st.done?'✅':'⬜'}&nbsp; ${st.n} · ${esc(st.title)}</summary><div class="pad" style="padding-top:0">
+          ${st.failed&&!VA.flash['s_'+st.key]?AU.err('Last run failed: '+st.failed):''}${VA.flash['s_'+st.key]||''}
+          ${st.key==='model'?'<p style="color:var(--muted);font-size:13px">Use the API key box and <b>Create model only</b> at the top of this page. <code>:creds</code> in the SQL is your key as JSON: {"api_key": "…"}. It is never shown here.</p>'
+            :`${st.key==='views'?'<p style="color:var(--muted);font-size:13px">Recreates <code>customs_extracted</code> (with <code>CASCADE</code>, as in the notebook), so extracted documents are deleted. Run <b>Process documents</b> again afterwards.</p>':''}
+            ${st.key==='storage'?'<p style="color:var(--muted);font-size:13px"><code>:storage_location</code> in the SQL is <code>file://</code> plus the folder PGFS may use (<code>pgfs.allowed_local_fs_paths</code>, <code>/tmp/pgfs</code> when allowed).</p>':''}
+            ${st.missing.length?`<p style="color:var(--muted);font-size:13px">Needs first: ${esc(st.missing.join(', '))}.</p>`:''}<button class="btn alt" data-act="step" data-k="${st.key}" ${st.missing.length?'disabled':''}>Create ${esc(st.title.split(' (')[0].toLowerCase())}</button>`}
+          <label class="chk"><input type="checkbox" data-act="sql" data-k="${st.key}" ${VA.showSql.has(st.key)?'checked':''}> Show SQL</label>
+          ${VA.showSql.has(st.key)?`<pre class="code">${esc(st.sql)}</pre>`:''}</div></details>`;}).join('')}</div>`;
+    VA.flash={};
+  }
+  /* Setup recreates customs_extracted, so the last processing result and the selected files no longer apply. */
+  const forgetProcessing=()=>{if(VA.proc!=='running'){VA.log=null;VA.proc=null;VA.note='';VA.sel=new Set();VA.confirm=null;}};
+  async function runAll(){
+    const key=$q('#vakey').value.trim(),box=$q('#vasetall');
+    box.innerHTML=AU.working('Starting setup…');
+    const r=await AU.post('/api/validation/setup/all',{api_key:key});
+    if(!r.ok){box.innerHTML=AU.err(r.error);return;}
+    const j=await AU.job(r.job,j=>{const x=$q('#vasetall');if(x&&live())x.innerHTML=`<div class="panel pad" style="margin-top:12px"><b>Running… ${j.elapsed}s</b>
+      <div class="track" style="margin:8px 0"><div style="height:100%;width:${Math.round((j.progress||0)*100)}%;background:var(--accent);border-radius:3px"></div></div><pre class="log" style="margin:0">${esc(j.lines.join('\n'))}</pre></div>`;});
+    const res=j.result||{ok:false,message:j.error||'Failed.'};
+    VA.flash.all=AU.msg(res.ok?'ok':'err',esc(res.message))+`<pre class="log" style="margin-top:0">${esc((j.lines||[]).join('\n'))}</pre>`;
+    forgetProcessing();
+    if(live()){statusBar();if(VA.tab==='setup')setup();}
   }
   async function send(q){
     VA.chat.push({role:'user',content:q});VA.busy=true;ask();
@@ -222,13 +274,23 @@ AU.mounts.validation=async el=>{
       VA.note=r.ok?AU.msg('ok',`Deleted ${n.length} document(s).`):AU.err('Delete failed: '+r.error);VA.sel=new Set();upload();}
     else if(a==='process')process(el.querySelector('#vaRedo').checked);
     else if(a==='type'){const t=b.dataset.t;VA.filter.types.has(t)?VA.filter.types.delete(t):VA.filter.types.add(t);b.setAttribute('aria-pressed',VA.filter.types.has(t));VA.redraw();}
+    else if(a==='runall')runAll();
+    else if(a==='modelonly'||a==='step'){const k=a==='step'?b.dataset.k:'model';b.disabled=true;
+      const r=await AU.post('/api/validation/setup/step',{key:k,api_key:$q('#vakey')?$q('#vakey').value:''});
+      const m=r.ok?AU.msg('ok',esc(r.message)):AU.err(r.error);
+      if(k==='model')VA.flash.all=m;else VA.flash['s_'+k]=m;
+      if(r.ok&&$q('#vakey'))$q('#vakey').value='';
+      if(r.ok)forgetProcessing();
+      statusBar();setup();}
+    else if(a==='sql'){b.checked?VA.showSql.add(b.dataset.k):VA.showSql.delete(b.dataset.k);VA.open.add(b.dataset.k);setup();}
     else if(a==='ex')send('Which shipments are ready to file and which are not?');
     else if(a==='clear'){VA.chat=[];ask();}
   };
+  el.addEventListener('toggle',e=>{const d=e.target;if(d.tagName==='DETAILS'&&d.dataset.k){d.open?VA.open.add(d.dataset.k):VA.open.delete(d.dataset.k);}},true);
   el.onchange=e=>{
     if(e.target.id==='vainv'){VA.filter.inv=e.target.value;VA.redraw();}
     else if(e.target.id==='varule'){VA.ruleType=e.target.value;VA.redraw();}
   };
-  el.onsubmit=e=>{e.preventDefault();const q=el.querySelector('#vaq').value.trim();if(q&&!VA.busy)send(q);};
+  el.onsubmit=e=>{e.preventDefault();const i=el.querySelector('#vaq');if(!i)return;const q=i.value.trim();if(q&&!VA.busy)send(q);};
   shell();
 };
