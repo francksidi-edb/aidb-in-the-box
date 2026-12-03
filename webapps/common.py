@@ -19,9 +19,10 @@ _engines = {}
 _lock = threading.Lock()
 
 # Which database user a request uses: "app" (AIBOX_DB_USER, demo_user in the container) unless its blueprint
-# picked another with db_role(), such as "monitor" for Token Boss (AIBOX_MONITOR_USER, demo_monitor).
+# picked another with db_role(), such as "postgres" for Token Boss.
 DB_ROLE = contextvars.ContextVar("db_role", default="app")
-ROLE_ENV = {"app": "AIBOX_DB", "monitor": "AIBOX_MONITOR"}
+# "postgres" has no AIBOX_POSTGRES_USER, so get_engine() falls back to PGUSER / PGPASSWORD (postgres in the container)
+ROLE_ENV = {"app": "AIBOX_DB", "postgres": "AIBOX_POSTGRES"}
 _blueprint_roles = {}
 
 

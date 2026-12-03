@@ -114,10 +114,10 @@ cd /var/lib/pgsql/notebooks
 JUPYTER_PID=$!
 
 # AI in the Box (Flask) in the background, connected to the aidb database. No sign-in: demo only.
-# The status page and Inspect connect as postgres; the apps connect as demo_user and Token Boss as demo_monitor
-# (roles.sql).
+# The status page and Inspect connect as postgres; the apps connect as demo_user, except Token Boss,
+# which also connects as postgres (it changes agents of any owner).
 export PGHOST=127.0.0.1 PGPORT=5432 PGDATABASE=aidb PGUSER=postgres PGPASSWORD="${POSTGRES_PASSWORD:-postgres}"
-export AIBOX_DB_USER=demo_user AIBOX_DB_PASSWORD=demo AIBOX_MONITOR_USER=demo_monitor AIBOX_MONITOR_PASSWORD=demo
+export AIBOX_DB_USER=demo_user AIBOX_DB_PASSWORD=demo
 export AIBOX_NO_AUTH=1
 cd /var/lib/pgsql/app
 python3 box_server.py > /var/lib/pgsql/aibox.log 2>&1 &

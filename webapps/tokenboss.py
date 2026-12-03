@@ -18,7 +18,7 @@ from .tokenboss_sql import (AGENT_FILTER, CREATE_VIEW_SQL, VIEWS_COMMENT_SQL, VI
                             reviewer_prompt, scorecard_sql, wildcard_to_ilike)
 
 bp = Blueprint("tokenboss", __name__, url_prefix="/api/tokenboss")
-db_role(bp, "monitor")  # reads every user's agent activity (docker/roles.sql)
+db_role(bp, "postgres")  # must change agents owned by any role, including postgres (AIDB lets only the owner update one)
 
 
 def numbers(df, ints, floats=None):
@@ -229,7 +229,7 @@ def scorecard():
     df["flags"] = df["flags"].fillna("").str.rstrip("; ")
     df["agent_name"] = df["agent_name"].fillna(DELETED_LABEL)
     labels = modified_labels()
-    df["can_review"] = df["agent_name"] != DELETED_LABEL
+    df["can_review"] = ~df["agent_name"].isin([DELETED_LABEL, REVIEWER_NAME, MODIFIER_NAME])
     df["modified"] = [labels.get(x) for x in df["agent_name"]]
     have = present_now()
     tokens = token_estimates("monitor.recent_task_stats" if since else "monitor.task_stats",

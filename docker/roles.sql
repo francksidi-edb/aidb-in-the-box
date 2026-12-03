@@ -4,7 +4,6 @@
 --
 -- demo_user      application user: creates and calls agents; the apps and the Agents notebooks connect as it
 -- demo_governor  governance team: owns purposes, reads the audit                                (aidb_governance)
--- demo_monitor   Token Boss: reads every user's agent activity (monitor_feed) and changes demo_user's agents
 DO $$ BEGIN
   IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'demo_user') THEN
     CREATE ROLE demo_user LOGIN PASSWORD 'demo';
@@ -12,17 +11,10 @@ DO $$ BEGIN
   IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'demo_governor') THEN
     CREATE ROLE demo_governor LOGIN PASSWORD 'demo';
   END IF;
-  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'demo_monitor') THEN
-    CREATE ROLE demo_monitor LOGIN PASSWORD 'demo';
-  END IF;
 END $$;
 GRANT aidb_users      TO demo_user;
 GRANT aidb_governance TO demo_governor;
 GRANT aidb_governance TO demo_user;  -- demo convenience: lets the UI read the audit trail as one user
-
--- Membership in demo_user lets Token Boss change demo_user's agents: AIDB lets only the owner role update an agent.
--- (Not BYPASSRLS: AIDB enforces that ownership with row-level security, so it would let Token Boss rewrite anyone's.)
-GRANT aidb_users, aidb_governance, demo_user TO demo_monitor;
 
 -- Workaround for AIDB bug AID-6739 (https://enterprisedb.atlassian.net/browse/AID-6739): while a semantic knowledge
 -- base with auto_processing other than 'Disabled' exists, AIDB's DDL event trigger reads
@@ -30,7 +22,7 @@ GRANT aidb_users, aidb_governance, demo_user TO demo_monitor;
 -- role that cannot read that table.
 DO $$ BEGIN
   IF to_regclass('aidb_internal.semantic_knowledge_bases') IS NOT NULL THEN  -- AIDB is not pinned: skip once it changes
-    GRANT SELECT ON aidb_internal.semantic_knowledge_bases TO demo_user, demo_monitor;
+    GRANT SELECT ON aidb_internal.semantic_knowledge_bases TO demo_user;
   END IF;
 END $$;
 
@@ -41,32 +33,12 @@ GRANT USAGE, CREATE ON SCHEMA public TO demo_user;
 -- it the pipeline sees no allowed folder. Load pgfs in every session instead of calling a pgfs function first.
 ALTER DATABASE aidb SET session_preload_libraries = 'pgfs';
 
--- Token Boss creates schema monitor for its views and tables. Before demo_monitor existed it ran as postgres, so
--- hand over a schema created back then, with everything in it.
-GRANT CREATE ON DATABASE aidb TO demo_monitor;
-DO $$
-DECLARE
-  r record;
-BEGIN
-  IF NOT EXISTS (SELECT FROM pg_namespace WHERE nspname = 'monitor' AND nspowner <> 'demo_monitor'::regrole) THEN
-    RETURN;
-  END IF;
-  ALTER SCHEMA monitor OWNER TO demo_monitor;
-  FOR r IN SELECT c.oid::regclass AS rel,
-                  CASE c.relkind WHEN 'v' THEN 'VIEW' ELSE 'TABLE' END AS kind
-           FROM pg_class c
-           WHERE c.relnamespace = 'monitor'::regnamespace AND c.relkind IN ('r', 'v', 'p')
-             AND c.relowner <> 'demo_monitor'::regrole LOOP
-    EXECUTE format('ALTER %s %s OWNER TO demo_monitor', r.kind, r.rel);  -- a table's sequences follow it
-  END LOOP;
-END $$;
-
 -- ── monitor_feed: AIDB data that AIDB 7.10 offers no public interface for ──────────────────────────────────────────
 -- Read in this one place, by functions that belong to postgres and run as it (SECURITY DEFINER). They take no
 -- arguments and only read. Functions rather than views: Postgres records no dependency on what a function body reads,
 -- so these never block an AIDB upgrade that changes or drops the objects they read.
 CREATE SCHEMA IF NOT EXISTS monitor_feed AUTHORIZATION postgres;
-GRANT USAGE ON SCHEMA monitor_feed TO demo_user, demo_governor, demo_monitor;
+GRANT USAGE ON SCHEMA monitor_feed TO demo_user, demo_governor;
 -- AIDB is not pinned: if a release renames what a function reads, that function fails when called, but this script
 -- (and the first start) still runs to the end.
 SET check_function_bodies = off;
@@ -134,5 +106,4 @@ RESET check_function_bodies;
 
 REVOKE ALL ON FUNCTION monitor_feed.action_log(), monitor_feed.task_usage(), monitor_feed.model_ids(),
                        monitor_feed.agents() FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION monitor_feed.action_log(), monitor_feed.task_usage(), monitor_feed.agents() TO demo_monitor;
-GRANT EXECUTE ON FUNCTION monitor_feed.model_ids() TO demo_user, demo_governor, demo_monitor;
+GRANT EXECUTE ON FUNCTION monitor_feed.model_ids() TO demo_user, demo_governor;
