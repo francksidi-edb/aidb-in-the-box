@@ -69,11 +69,11 @@ AIDB itself is not pinned: a rebuild installs the latest `edb-pg18-aidb`. The no
 
 | User (password `demo`) | Used by | Can |
 | :-- | :-- | :-- |
-| `postgres` | the status page (read-only) and Inspect (its SQL console can also write), and the notebooks that need a superuser: Agents - Governance (creates roles), Agents - Budgets and Agents - Semantic KB (AIDB 7.10 lets only a superuser create a semantic knowledge base), the MCP notebook (`ALTER SYSTEM`) and the governance notebooks' setup cells | everything |
-| `demo_user` | Converse, Customs Document Validation and the other Agents notebooks, so the agents, pipelines and tables the apps use belong to it | create and call agents (`aidb_users`), read the audit trail (`aidb_governance`) |
+| `postgres` | the apps (Converse, Customs Document Validation and Token Boss), the Agents notebooks, the status page (read-only) and Inspect (its SQL console can also write). Some notebooks need a superuser: Agents - Governance (creates roles), Agents - Semantic KB (AIDB 7.10 lets only a superuser create a semantic knowledge base), the MCP notebook (`ALTER SYSTEM`) and the governance notebooks' setup cells | everything |
+| `demo_user` | the governance notebooks, as the application user in their access-control demos | create and call agents (`aidb_users`), read the audit trail (`aidb_governance`) |
 | `demo_governor` | the governance notebooks' approvals | own purposes, read the audit trail (`aidb_governance`) |
 
-AIDB lets only the owner role of an agent, pipeline or tool change or delete it. On a volume created before the apps switched to `demo_user`, the objects the notebooks created as `postgres` still belong to `postgres`: run those notebooks again after `./rebuild.sh`, or the apps cannot change them. Converse lists only the agents of roles its user belongs to. The same goes for Token Boss: its model, tools and agents from before belong to `postgres`, so they need `./rebuild.sh` and the Setup tab again.
+AIDB lets only the owner role of an agent, pipeline or tool change or delete it. The apps and the Agents notebooks all connect as `postgres`, so everything they create belongs to `postgres` and they can change each other's objects. On a volume created when the apps connected as `demo_user` (or Token Boss as `demo_monitor`), objects that role created still belong to it and the apps cannot change them: run `./rebuild.sh`, then the notebooks and Token Boss's Setup tab again.
 
 ## Data
 
