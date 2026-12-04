@@ -49,6 +49,31 @@
    "g": "agents"
   },
   {
+   "n": "Semantic KB with Glossary",
+   "f": "AIDB Agents - Semantic KB with Glossary.ipynb",
+   "ids": [],
+   "blurb": "Add a business glossary and ontology to a semantic KB, so an agent understands terms like NPL, exposure or KYC exception and applies their exact definitions.",
+   "data": "banking schema from Semantic KB, plus one fraud-flagged transaction for a customer with Pending KYC; a glossary of 10 concepts, 7 relations and 12 bindings",
+   "net": "None at setup",
+   "key": true,
+   "restart": false,
+   "files": false,
+   "how": [
+    "aidb.create_semantic_kb (bge-small-en-v1.5-f16, Live auto-processing)",
+    "aidb.semantic_kb_import_concepts: concepts with synonyms and definitions, SKOS and custom relations, column bindings",
+    "aidb.semantic_kb_search with sources => ['concept'] to search the glossary only",
+    "Agent with 5 tools whose instructions apply glossary definitions"
+   ],
+   "q": [
+    "Which customers hold non-performing loans, and what is our total NPL exposure?",
+    "And across all credit risk, how many loans and how much exposure is that, split by kind? (follow-up)",
+    "Do any customers with a KYC exception also have suspicious activity?",
+    "How many HNW clients do we have, and what is their total deposit base?"
+   ],
+   "learn": "Business terms that appear nowhere in the schema still find the right columns, and the agent filters by the glossary's definition instead of guessing.",
+   "g": "agents"
+  },
+  {
    "n": "RAG over Documents",
    "f": "AIDB Agents - RAG over Documents.ipynb",
    "ids": [],
