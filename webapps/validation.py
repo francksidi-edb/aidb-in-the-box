@@ -13,11 +13,12 @@ from urllib.parse import quote
 import pandas as pd
 from flask import Blueprint, request, send_from_directory
 
-from .common import api, db_error, execute, query, records, relation_exists, reply, start_job, table
+from .common import api, db_error, db_role, execute, query, records, relation_exists, reply, start_job, table
 from .validation_sql import (EXTRACTOR_NAME, GROUP_TITLES, MODEL_NAME, OBJECT_NAMES, PIPELINE_NAME, STEP_BY_KEY, STEPS,
                              STORAGE_NAME, TOOL_NAMES, VALIDATOR_NAME, VOLUME_NAME)
 
 bp = Blueprint("validation", __name__, url_prefix="/api/validation")
+db_role(bp, "postgres")  # the notebooks create its objects as postgres
 
 PIPELINE = os.getenv("CUSTOMS_PIPELINE", "customs_pdfs")
 VALIDATOR_AGENT = os.getenv("CUSTOMS_VALIDATOR_AGENT", "customs_validator")

@@ -1,6 +1,6 @@
 /* Token Boss: find agents that waste tokens, get recommendations, apply them, undo them.
    API: /api/tokenboss/*. Helpers (AU) are in apps.js. */
-const TB={tab:'agents',filter:{search:'',deleted:false,since:true,high:5000},review:null,single:false,
+const TB={tab:'agents',filter:{search:'',deleted:false,since:true,high:5000},internal:false,review:null,single:false,
   hist:{agent:null,sel:null},open:new Set(),flash:{},state:null,showSql:new Set(),score:null,replace:false};
 AU.mounts.tokenboss=async el=>{
   const live=()=>el.isConnected,body=()=>el.querySelector('#tbbody'),$q=s=>el.querySelector(s);
@@ -43,12 +43,13 @@ AU.mounts.tokenboss=async el=>{
       <label class="chk" style="margin:0 0 9px"><input type="checkbox" id="tbdel" ${f.deleted?'checked':''}> Show deleted agents</label>
       <label>High tokens per task<input type="number" id="tbhigh" min="0" step="500" value="${f.high}" title="Agents above this many input tokens per task get the 'high tokens' flag."></label></div>
       <div class="toolbar"><button class="btn alt" data-act="reload">↻ Refresh</button>
-        <label class="chk" style="margin:0"><input type="checkbox" id="tbsince" ${f.since?'checked':''}> Only count tasks since each agent's last change</label></div>
+        <label class="chk" style="margin:0"><input type="checkbox" id="tbsince" ${f.since?'checked':''}> Only count tasks since each agent's last change</label>
+        <label class="chk" style="margin:0"><input type="checkbox" id="tbint" ${TB.internal?'checked':''}> Show Token Boss agents</label></div>
       <div id="tbscore">Loading…</div><div id="tbreview"></div>`;
     loadScore();drawReview();
   }
   async function loadScore(){
-    const f=TB.filter,q=new URLSearchParams({search:f.search,show_deleted:f.deleted?1:0,since:f.since?1:0,high:f.high||0});
+    const f=TB.filter,q=new URLSearchParams({search:f.search,show_deleted:f.deleted?1:0,show_internal:TB.internal?1:0,since:f.since?1:0,high:f.high||0});
     const d=await AU.get('/api/tokenboss/scorecard?'+q);if(!live()||TB.tab!=='agents')return;
     const t=$q('#tbscore');if(!t)return;
     if(d.ok===false){t.innerHTML=AU.err('Could not load the scorecard: '+d.error);return;}
@@ -111,8 +112,9 @@ AU.mounts.tokenboss=async el=>{
   async function performance(){
     const b=body();
     b.innerHTML=`<div class="toolbar"><button class="btn alt" data-act="reload">↻ Refresh</button>
-      <label class="chk" style="margin:0"><input type="checkbox" id="tbsingle" ${TB.single?'checked':''}> Include agents that have not been changed</label></div><div id="tbperf">Loading…</div>`;
-    const d=await AU.get('/api/tokenboss/performance?include_single='+(TB.single?1:0));if(!live()||TB.tab!=='performance')return;
+      <label class="chk" style="margin:0"><input type="checkbox" id="tbsingle" ${TB.single?'checked':''}> Include agents that have not been changed</label>
+      <label class="chk" style="margin:0"><input type="checkbox" id="tbint" ${TB.internal?'checked':''}> Show Token Boss agents</label></div><div id="tbperf">Loading…</div>`;
+    const d=await AU.get('/api/tokenboss/performance?include_single='+(TB.single?1:0)+'&show_internal='+(TB.internal?1:0));if(!live()||TB.tab!=='performance')return;
     const t=$q('#tbperf');
     if(d.ok===false){t.innerHTML=AU.err(d.error);return;}
     if(!d.ready){t.innerHTML=notReady();return;}
@@ -290,6 +292,7 @@ AU.mounts.tokenboss=async el=>{
   el.addEventListener('toggle',e=>{const d=e.target;if(d.tagName==='DETAILS'&&d.dataset.k){d.open?TB.open.add(d.dataset.k):TB.open.delete(d.dataset.k);}},true);
   el.onchange=e=>{const i=e.target;
     if(i.id==='tbdel'){TB.filter.deleted=i.checked;loadScore();}
+    else if(i.id==='tbint'){TB.internal=i.checked;TB.tab==='performance'?performance():loadScore();}
     else if(i.id==='tbsince'){TB.filter.since=i.checked;loadScore();}
     else if(i.id==='tbhigh'){TB.filter.high=+i.value||0;TB.filter.touched=true;loadScore();}
     else if(i.id==='tbsingle'){TB.single=i.checked;performance();}

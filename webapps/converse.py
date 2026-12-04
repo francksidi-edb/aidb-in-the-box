@@ -4,9 +4,10 @@ import os
 from flask import Blueprint, request
 from sqlalchemy import text
 
-from .common import api, get_engine, reply
+from .common import api, db_role, get_engine, reply
 
 bp = Blueprint("converse", __name__, url_prefix="/api/converse")
+db_role(bp, "postgres")  # lists and runs every agent, whoever owns it (the notebooks connect as postgres)
 
 # Only agents the app's database user may act for: another role's agents usually depend on that role's private
 # model credentials and tables. Override if your aidb version stores agents elsewhere.

@@ -96,7 +96,10 @@ def present_now():
         # an older apply_agent_change replaced every occurrence of old_text (REPLACE, not OVERLAY)
         "tools": names_present("SELECT name FROM aidb.sql_tool_registry WHERE name = ANY(:n) "
                                "AND (name <> 'revert_agent' OR query_text LIKE '%aidb.update_agent%') "
-                               "AND (name <> 'apply_agent_change' OR query_text LIKE '%OVERLAY(%')",
+                               "AND (name <> 'apply_agent_change' OR query_text LIKE '%OVERLAY(%') "
+                               # an older save_agent_snapshot / apply_agent_change refused Token Boss's own agents
+                               "AND (name NOT IN ('save_agent_snapshot', 'apply_agent_change') "
+                               "OR query_text NOT LIKE '%agent_modifier%')",
                                REVIEW_TOOL_NAMES + MODIFY_TOOL_NAMES),
         "agents": names_present("SELECT name FROM aidb.agents WHERE name = ANY(:n)", [REVIEWER_NAME, MODIFIER_NAME]),
     }
@@ -217,7 +220,8 @@ def scorecard():
     if not ready:
         return reply({"ok": True, "ready": False, "conn_error": conn_error})
     a = request.args
-    params = {"pat": wildcard_to_ilike(a.get("search")), "show_deleted": a.get("show_deleted") == "1"}
+    params = {"pat": wildcard_to_ilike(a.get("search")), "show_deleted": a.get("show_deleted") == "1",
+              "show_internal": a.get("show_internal") == "1"}
     views_ok = relation_exists("monitor.recent_task_stats") and relation_exists("monitor.agent_last_change")
     since = bool(views_ok and a.get("since", "1") == "1")
     high = int(a.get("high") or HIGH_TOKENS_DEFAULT)
@@ -229,7 +233,7 @@ def scorecard():
     df["flags"] = df["flags"].fillna("").str.rstrip("; ")
     df["agent_name"] = df["agent_name"].fillna(DELETED_LABEL)
     labels = modified_labels()
-    df["can_review"] = ~df["agent_name"].isin([DELETED_LABEL, REVIEWER_NAME, MODIFIER_NAME])
+    df["can_review"] = df["agent_name"] != DELETED_LABEL
     df["modified"] = [labels.get(x) for x in df["agent_name"]]
     have = present_now()
     tokens = token_estimates("monitor.recent_task_stats" if since else "monitor.task_stats",
@@ -316,10 +320,14 @@ def performance():
         return reply({"ok": True, "ready": True, "info": msg})
     perf = numbers(perf, ["tasks", "estimated_tasks", "avg_input_tokens", "avg_output_tokens", "avg_total_tokens"],
                    ["avg_rounds"])
+    if request.args.get("show_internal") != "1":  # Token Boss's own agents are shown only on request
+        perf = perf[~perf["agent_name"].isin([REVIEWER_NAME, MODIFIER_NAME])]
     perf["pct_change"] = pd.to_numeric(perf["pct_change"])
     perf["avg_cost"] = pd.to_numeric(perf["avg_cost"])
     if not include_single:
-        perf = perf[perf.groupby("agent_name")["version"].transform("count") > 1]
+        # Token Boss's own agents, when asked for, are shown even if they were never changed
+        keep = perf["agent_name"].isin([REVIEWER_NAME, MODIFIER_NAME]) & (request.args.get("show_internal") == "1")
+        perf = perf[keep | (perf.groupby("agent_name")["version"].transform("count") > 1)]
     unpriced = sorted({str(m) for m in perf.loc[perf["avg_cost"].isna() & perf["model_id"].notna(),
                                                 "model_id"].dropna()}) if costs_ok else []
     tokens = token_estimates("monitor.task_stats", "agent_name = ANY(:agents)",

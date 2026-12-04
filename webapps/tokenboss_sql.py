@@ -54,9 +54,8 @@ GROUP BY l.task_id, l.conversation_id, l.agent_id, a.name
 LEFT JOIN monitor_feed.task_usage() u ON u.task_id = CAST(g.task_id AS text)
 """
 
-# Token Boss's own agents are left out: it cannot change them (the modify tools skip them), so a flag or a review of
-# them could never be acted on.
-AGENT_FILTER = ("(({col} IS NOT NULL AND {col} NOT IN ('agent_reviewer', 'agent_modifier') "
+# Token Boss's own agents (agent_reviewer, agent_modifier) are shown only when :show_internal is true.
+AGENT_FILTER = ("(({col} IS NOT NULL AND (:show_internal OR {col} NOT IN ('agent_reviewer', 'agent_modifier')) "
                 "AND (:pat IS NULL OR {col} ILIKE :pat)) "
                 "OR (:show_deleted AND {col} IS NULL))")
 
@@ -480,7 +479,7 @@ BEGIN
       sql_statement => 'INSERT INTO monitor.agent_config_history (agent_name, action, old_config, reason)
         SELECT a.name, ''change'', to_jsonb(a), ${reason}
           FROM aidb.agents a
-         WHERE a.name = ${agent_name} AND a.name NOT IN (''agent_reviewer'', ''agent_modifier'')
+         WHERE a.name = ${agent_name}
         RETURNING history_id, agent_name',
       params => aidb.tool_params(
         aidb.tool_param('agent_name', 'TEXT', 'The exact name of the agent about to be changed.'),
@@ -516,7 +515,6 @@ BEGIN
                          JOIN monitor.agent_config_history s
                            ON s.history_id = CAST(${history_id} AS BIGINT) AND s.agent_name = a.name
                         WHERE a.name = ${agent_name}
-                          AND a.name NOT IN (''agent_reviewer'', ''agent_modifier'')
                           AND (NULLIF(${old_text}, '''') IS NULL
                                OR (POSITION(${old_text} IN a.instructions) > 0
                                    AND POSITION(${old_text} IN SUBSTR(a.instructions,
