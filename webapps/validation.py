@@ -1,6 +1,7 @@
 """Customs Document Validation: upload PDFs, process them (AIDB pipeline + extractor agent), see the
 validator's findings and ask the validator agent."""
 import base64
+import contextvars
 import json
 import os
 import re
@@ -175,7 +176,7 @@ def process_job(job, redo):
     failed = []
     job.say("Step 1 of 2: parsing the PDFs with the AI pipeline")
     with ThreadPoolExecutor(max_workers=1) as ex:
-        fut = ex.submit(run_pipeline)
+        fut = ex.submit(contextvars.copy_context().run, run_pipeline)  # keeps the request's database role
         while not fut.done():
             time.sleep(1)
         fut.result()
@@ -186,7 +187,7 @@ def process_job(job, redo):
         job.progress = 0.0
         done = 0
         with ThreadPoolExecutor(max_workers=EXTRACT_WORKERS) as ex:
-            futs = {ex.submit(extract_one, sid): sid for sid in pending}
+            futs = {ex.submit(contextvars.copy_context().run, extract_one, sid): sid for sid in pending}
             for fut in as_completed(futs):
                 name = Path(futs[fut]).name
                 done += 1
