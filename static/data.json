@@ -221,7 +221,6 @@
    "key": false,
    "restart": false,
    "files": false,
-   "lab": true,
    "how": [
     "guard.rules table and guard.screen_prompt() SQL function",
     "Block, approve or flag actions, logged in guard.events",
@@ -244,7 +243,6 @@
    "key": false,
    "restart": false,
    "files": false,
-   "lab": true,
    "how": [
     "aidb_otel.traces for every allowed or denied tool call",
     "guard.events with an append-only trigger (no UPDATE, DELETE or TRUNCATE)",
@@ -267,7 +265,6 @@
    "key": false,
    "restart": false,
    "files": false,
-   "lab": true,
    "how": [
     "Postgres roles, row-level security policies and column grants",
     "One agent without a purpose, so tools run with the caller's privileges"
@@ -289,7 +286,6 @@
    "key": false,
    "restart": false,
    "files": false,
-   "lab": true,
    "how": [
     "agent_converse with debug to capture each tool call",
     "Lineage stored as JSON in guard.events.sources",
@@ -312,7 +308,6 @@
    "key": false,
    "restart": false,
    "files": false,
-   "lab": true,
    "how": [
     "guard.settings app_guardrails switch",
     "Purposes and roles (guard_ro, guard_rw), row-level security and column grants"
@@ -333,7 +328,6 @@
    "key": false,
    "restart": false,
    "files": false,
-   "lab": true,
    "how": [
     "aidb.encode_text for the intent examples",
     "guard.intent_score(): highest cosine similarity to any example",
@@ -356,7 +350,6 @@
    "key": false,
    "restart": false,
    "files": false,
-   "lab": true,
    "how": [
     "guard.pii_types and guard.mask_pii() in SQL",
     "Masking of the prompt, the answer and the stored log"
@@ -378,7 +371,6 @@
    "key": false,
    "restart": false,
    "files": false,
-   "lab": true,
    "how": [
     "guard.policy_counts view feeding any BI tool",
     "Approval queue as pending, approved or rejected events",

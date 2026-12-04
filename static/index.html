@@ -173,6 +173,7 @@ pre.diff .del{background:color-mix(in srgb,var(--bad) 18%,transparent);display:i
 .cvmsg{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 16px;margin:10px 0}
 .cvmsg.user{background:var(--frost)}.cvmsg .who{font:600 12px var(--f-head);letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
 @media (max-width:760px){.cvwrap{grid-template-columns:1fr}.cvside{position:static}}
+.diagram{display:block;width:100%;height:auto;background:#fff;border:1px solid var(--line);border-radius:8px;padding:12px;margin:0 0 8px}
 </style>
 
 <header class="top">
@@ -214,6 +215,11 @@ function overview(){
     ${P('SQL functions','Inline scalar and aggregate functions that call a model from SQL, such as <code>aidb.summarize_text()</code> for one row and <code>aidb.summarize_text_aggregate()</code> for a whole group, plus functions for parsing, chunking, OCR and embedding.')}
     ${P('Conversation logging','Built-in logging of agent conversations and steps in the <code>aidb.conversations</code> and <code>aidb.conversation_log</code> tables, for debugging, optimizing agents and auditing.')}
   </div>
+  <h2>AIDB in plain words</h2>
+  <p class="lead" style="max-width:none">A few lines of SQL replace a stack of tools, and the knowledge base updates itself when documents change.</p>
+  <img class="diagram" src="static/aidb-in-plain-words.png" alt="AIDB pipeline: Retrieve (tables, S3, PDFs), Chunk, Embed, Index, then Knowledge base. Below: Model server, Agents and tools, Memory, Governance.">
+  <h2>Agents use your Postgres and object storage data, inside your database</h2>
+  <img class="diagram" src="static/agent-factory-platform.png" alt="Inside your sovereign boundary, Agent Factory contains agent governance, vector engine, context memory, model server and MCP in database, fed by Postgres data and object storage.">
   <h2>What is PGFS?</h2>
   <p class="lead" style="max-width:none">PGFS (Postgres File System) is a Postgres extension, implemented as a foreign data wrapper, that lets the database access, store and retrieve files in external storage. The demos use it with AIDB to point a pipeline at a folder of documents, such as PDFs, so they can be parsed, split into chunks and indexed for search, with access limited to the paths you allow. <a href="https://www.enterprisedb.com/docs/pg_extensions/pgfs/" target="_blank" rel="noopener">PGFS documentation</a></p>
   <div class="cards">
@@ -257,7 +263,6 @@ function demos(g){
           <span class="tag ${d.net.startsWith('None')?'':'need'}">Network: ${esc(d.net)}</span>
           ${d.restart?'<span class="tag need">Database restart</span>':''}
           ${d.files?'<span class="tag need">Files to ship</span>':''}
-          ${d.lab?'<span class="tag need">Helper module lab.py</span>':''}
         </div>
         <h4 style="margin-top:14px">Sample data</h4><div>${esc(d.data)}</div>
         <h4 style="margin-top:14px">What you learn</h4><div>${esc(d.learn)}</div></div>
