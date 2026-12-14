@@ -1,7 +1,7 @@
 -- bootstrap.sql  (run by entrypoint.sh as postgres, in database "aidb", on first start)
 -- Installs the extensions, creates the roles (roles.sql) and the sample "Orbit Cloud support desk" data, and opens
 -- the AIDB egress allowlist to Anthropic and Hugging Face.
--- The governance objects (guard schema, tools, agents, purposes) are created by lab.install() in the notebooks.
+-- The governance objects (guard schema, tools, agents, purposes) are created by the governance notebooks themselves.
 
 CREATE EXTENSION IF NOT EXISTS vector CASCADE;
 CREATE EXTENSION IF NOT EXISTS pg_tokenizer;

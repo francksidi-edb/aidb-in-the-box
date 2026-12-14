@@ -65,7 +65,7 @@ Copy it to `notebooks/`, add an entry to `static/data.json`, and rebuild (`./sta
 | Path | Purpose |
 | :-- | :-- |
 | `docker/` | Everything for the container: `Dockerfile`, `docker-compose.yml`, `entrypoint.sh`, `bootstrap.sql`, and the `start.sh`, `stop.sh` and `rebuild.sh` scripts. |
-| `notebooks/` | The demo notebooks, plus helper files they use. |
+| `notebooks/` | The demo notebooks. |
 | `pgfs/` | Sample documents, copied to `/tmp/pgfs/` in the container. |
 | `box_server.py` | The web app's server (Flask, served by waitress in the container). It serves the UI, the notebook pages and the connection check. |
 | `webapps/` | The apps' backends: Flask blueprints with JSON APIs under `/api/<app>/`. |
