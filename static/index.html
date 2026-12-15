@@ -139,7 +139,7 @@ td.id,.mono{font-family:var(--f-mono);font-size:12.5px}
 .chk{display:flex;gap:8px;align-items:center;margin:8px 0;font-size:13px}
 pre.log{background:#0f2630;color:#d7e6ea;border-radius:8px;padding:12px 14px;max-height:340px;overflow:auto;font:12px/1.5 'Roboto Mono',monospace;white-space:pre-wrap;margin:12px 0 0}
 .res{margin-top:10px;font-size:13px}.res.ok{color:var(--ok,#2f7d4f)}.res.err{color:var(--warn)}
-/* demo apps (apps.js, tokenboss.js) */
+/* demo apps (apps.js, tokenboss.js, filings.js) */
 .msg{border:1px solid var(--line);border-left:4px solid var(--info);border-radius:8px;padding:10px 14px;margin:10px 0;background:var(--surface)}
 .msg.ok{border-left-color:var(--ok)}.msg.err{border-left-color:var(--bad)}.msg.warn{border-left-color:var(--warn)}
 .msg ul{margin:6px 0 0;padding-left:20px}
@@ -188,6 +188,7 @@ pre.diff .del{background:color-mix(in srgb,var(--bad) 18%,transparent);display:i
 <script src="/static/inspect.js"></script>
 <script src="/static/apps.js"></script>
 <script src="/static/tokenboss.js"></script>
+<script src="/static/filings.js"></script>
 <script>
 let D;
 /* ---------- helpers ---------- */
@@ -354,6 +355,7 @@ function navHtml(v){
 /* The demo apps (pages in apps.js and tokenboss.js, APIs in webapps/): key, label, icon, description */
 const APPS=[['converse','EDB Agent Converse','bot','Chat with EDB Postgres AI agents created with aidb.create_agent(). Pick an agent, ask a question, and keep the conversation going.'],
  ['validation','Customs Document Validation','check','Upload customs PDFs for Mexico-to-US auto parts shipments, validate them against the rules, and ask an agent what to fix before filing.'],
+ ['filings','SEC 8-K Filings','list','Pick an industry, load its recent SEC 8-K filings and stock prices, see how each stock moved after each filing, and ask an agent questions that mix filing text with price data.'],
  ['tokenboss','Token Boss','coin','Find AIDB agents that waste tokens, get recommendations, apply them, and undo them if they do not help. Token counts are the ones the model provider reported (from AIDB telemetry), or estimates (characters ÷ 4) where it reported none.']];
 const NAV=()=>{
  const grp=(h,i,g)=>({h,i,to:g,items:D.map((d,k)=>[d,k]).filter(([d])=>d.g===g).map(([d,k])=>['read-'+k,d.n,'','book'])});
